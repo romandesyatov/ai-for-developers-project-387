@@ -12,7 +12,7 @@
 
 ## Демо
 
-Публичный развернутый инстанс на Railway: <пока нет ссылки> (добавим после деплоя)
+Публичный развернутый инстанс на Railway: https://ai-for-developers-project-387-production-ba1ddf89.up.railway.app
 
 Либо разверни собственный инстанс используя railway и репозиторий проекта https://github.com/romandesyatov/ai-for-developers-project-387
 
