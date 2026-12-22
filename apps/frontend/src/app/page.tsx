@@ -54,7 +54,7 @@ export default function HomePage() {
     <section className="container page">
       <div className="page-head">
         <div className="home-title-row">
-          <h1>Календарь звонков</h1>
+          <h1>Календарь звонков v2</h1>
           <p className="app-version">{getAppVersion()}</p>
         </div>
         <p className="page-subtitle">
