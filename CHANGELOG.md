@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.0.0...v1.1.0) (2026-12-22)
+
+
+### Features
+
+* **frontend:** update home page title to v2 ([#3](https://github.com/romandesyatov/ai-for-developers-project-387/issues/3)) ([fd93354](https://github.com/romandesyatov/ai-for-developers-project-387/commit/fd93354a64cd351ca231781dd9b7ef0d45f5a608))
+* **frontend:** update home page title to v2 ([#3](https://github.com/romandesyatov/ai-for-developers-project-387/issues/3)) ([8bef0f3](https://github.com/romandesyatov/ai-for-developers-project-387/commit/8bef0f34bc18cdb4f0c2092f56157bfdf0a731b0))
+
 ## [0.5.0](https://github.com/romandesyatov/ai-for-developers-project-386/compare/v0.4.0...v0.5.0) (2026-12-22)
 
 
