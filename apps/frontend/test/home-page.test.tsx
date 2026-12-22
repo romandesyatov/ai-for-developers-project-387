@@ -24,7 +24,7 @@ describe('HomePage', () => {
   it('renders prominent links to booking and schedule management', () => {
     const { container } = render(<HomePage />);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Календарь звонков' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Календарь звонков v2' })).toBeTruthy();
 
     const version = container.querySelector('p.app-version');
     expect(version).not.toBeNull();
