@@ -64,6 +64,25 @@ interface SlotInput {
 const START_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+const formatClockTime = (totalMinutes: number): string => {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+};
+
+const outsideWorkingHoursMessage = (schedule: ScheduleConfig, durationMinutes: number): string => {
+  const base = 'Слот должен полностью укладываться в рабочие часы владельца';
+  const workingStart = toMinutesOfDay(schedule.workingHoursStart);
+  const latestStart = toMinutesOfDay(schedule.workingHoursEnd) - durationMinutes;
+
+  if (latestStart < workingStart) {
+    return `${base}. Допустимого времени начала нет (${schedule.timezone})`;
+  }
+
+  return `${base}. Допустимое время начала: ${formatClockTime(workingStart)}–${formatClockTime(latestStart)} (${schedule.timezone})`;
+};
+
 const parseOwnerDay = (value: unknown, timezone: string): DateTime | null => {
   if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
     return null;
@@ -281,7 +300,7 @@ export const registerSlotsRoutes = (
         .send(
           errorBody(
             'SLOT_OUTSIDE_WORKING_HOURS',
-            'Слот должен полностью укладываться в рабочие часы владельца',
+            outsideWorkingHoursMessage(schedule, meetingType.duration_minutes),
           ),
         );
     }

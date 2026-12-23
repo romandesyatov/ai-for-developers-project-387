@@ -58,6 +58,16 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
       label: `${MEETING_TYPE_NAME} — ${MEETING_TYPE_DURATION} мин`,
     });
     await page.getByLabel('Дата', { exact: true }).fill(ownerDay);
+    await page.getByLabel('Время', { exact: true }).fill('08:00');
+    await page.getByRole('button', { name: 'Создать слот' }).click();
+
+    await expect(
+      page.locator('.callout--error').filter({ hasText: 'Допустимое время начала' }),
+    ).toContainText(`Допустимое время начала: 09:00–17:30 (${ownerZone})`);
+    await expect(page.getByLabel('Тип встречи')).toHaveValue(/\d+/);
+    await expect(page.getByLabel('Дата', { exact: true })).toHaveValue(ownerDay);
+    await expect(page.getByLabel('Время', { exact: true })).toHaveValue('08:00');
+
     await page.getByLabel('Время', { exact: true }).fill('10:00');
     await page.getByRole('button', { name: 'Создать слот' }).click();
 
