@@ -1,19 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { DateTime } from 'luxon';
+import { createOwnerHorizon, listFreeSlotRows, ownerDayInHorizon } from '../availability.js';
 import type { ScheduleConfig } from '../config.js';
 import { errorBody, invalid, parseBodyObject, parseIdParam, type ParseResult } from '../http.js';
-import { calendarDayNumber, HORIZON_DAYS } from '../time.js';
 
 interface MeetingTypeRow {
   id: number;
   name: string;
   description: string;
   duration_minutes: number;
-}
-
-interface AvailableMeetingTypeRow extends MeetingTypeRow {
-  start_utc: string;
 }
 
 interface MeetingTypeResponse {
@@ -88,37 +83,22 @@ export const registerMeetingTypesRoutes = (
     const availableOnly = query.available === 'true' || query.available === '1';
 
     if (availableOnly) {
-      const rows = db
-        .prepare(
-          `SELECT mt.id, mt.name, mt.description, mt.duration_minutes, s.start_utc
-           FROM meeting_types mt
-           JOIN slots s ON s.type_id = mt.id
-           LEFT JOIN bookings b ON b.slot_id = s.id
-           WHERE mt.archived = 0 AND b.id IS NULL
-           ORDER BY mt.duration_minutes, mt.id, s.start_utc`,
-        )
-        .all() as unknown as AvailableMeetingTypeRow[];
-      const now = DateTime.now().setZone(schedule.timezone);
-      const lastDay = calendarDayNumber(now) + HORIZON_DAYS - 1;
-      const available = new Map<number, MeetingTypeResponse>();
+      const horizon = createOwnerHorizon(schedule.timezone);
+      const availableTypeIds = new Set<number>();
 
-      for (const row of rows) {
-        const start = DateTime.fromISO(row.start_utc, { zone: 'utc' }).setZone(schedule.timezone);
-
-        if (!start.isValid || start.toMillis() <= now.toMillis()) {
-          continue;
-        }
-
-        if (calendarDayNumber(start) > lastDay) {
-          continue;
-        }
-
-        if (!available.has(row.id)) {
-          available.set(row.id, toResponse(row));
+      for (const slot of listFreeSlotRows(db)) {
+        if (ownerDayInHorizon(slot.start_utc, horizon) !== null) {
+          availableTypeIds.add(slot.meeting_type_id);
         }
       }
 
-      return [...available.values()];
+      const rows = db
+        .prepare(
+          'SELECT id, name, description, duration_minutes FROM meeting_types WHERE archived = 0 ORDER BY duration_minutes, id',
+        )
+        .all() as unknown as MeetingTypeRow[];
+
+      return rows.filter((row) => availableTypeIds.has(row.id)).map(toResponse);
     }
 
     const rows = db

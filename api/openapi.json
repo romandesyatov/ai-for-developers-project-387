@@ -324,6 +324,49 @@
         }
       }
     },
+    "/api/slots/available-days": {
+      "get": {
+        "operationId": "Api_listAvailableDays",
+        "description": "List owner-local days in the horizon with at least one free slot of a meeting type.",
+        "parameters": [
+          {
+            "name": "meetingTypeId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request has succeeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableDay"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The server could not understand the request due to invalid syntax.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/slots/{id}": {
       "delete": {
         "operationId": "Api_deleteSlot",
@@ -399,6 +442,23 @@
           "not": {}
         },
         "description": "Error details returned by the API."
+      },
+      "AvailableDay": {
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Owner-local calendar day in `YYYY-MM-DD` format."
+          }
+        },
+        "unevaluatedProperties": {
+          "not": {}
+        },
+        "description": "Owner-local calendar day with at least one free slot of a meeting type."
       },
       "Booking": {
         "type": "object",

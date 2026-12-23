@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { DateTime } from 'luxon';
+import { createOwnerHorizon, listAvailableOwnerDays } from '../availability.js';
 import type { ScheduleConfig } from '../config.js';
 import { errorBody, invalid, parseBodyObject, parseIdParam, type ParseResult } from '../http.js';
 import {
@@ -208,6 +209,22 @@ export const registerSlotsRoutes = (
     }
 
     return slots;
+  });
+
+  app.get('/api/slots/available-days', async (request, reply) => {
+    const query = request.query as { meetingTypeId?: unknown };
+    const meetingTypeId = parseIdParam(query.meetingTypeId);
+
+    if (meetingTypeId === null) {
+      return reply
+        .code(400)
+        .send(errorBody('INVALID_MEETING_TYPE', 'Тип встречи должен быть указан'));
+    }
+
+    const horizon = createOwnerHorizon(schedule.timezone);
+    const dates = listAvailableOwnerDays(db, horizon, meetingTypeId);
+
+    return dates.map((date) => ({ date }));
   });
 
   app.post('/api/slots', async (request, reply) => {

@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   ApiClient,
+  type AvailableDay,
   type Booking,
   type BookingOverview,
   type CreateBookingInput,
@@ -14,6 +15,7 @@ import {
 import { getApiUrl } from './api-url';
 
 export type {
+  AvailableDay,
   Booking,
   BookingOverview,
   CreateBookingInput,
@@ -102,6 +104,9 @@ export const deleteSlot = (slotId: number): Promise<void> =>
 
 export const fetchAvailableMeetingTypes = (): Promise<MeetingType[]> =>
   withClient(async (client) => unwrap(await client.listMeetingTypes({ available: true })));
+
+export const fetchAvailableDays = (meetingTypeId: number): Promise<AvailableDay[]> =>
+  withClient(async (client) => unwrap(await client.listAvailableDays(meetingTypeId)));
 
 export const fetchSlots = (
   date: string,
