@@ -66,7 +66,7 @@ describe('BookFlow', () => {
   });
 
   it('shows available meeting types with their duration and description', () => {
-    render(
+    const { container } = render(
       <BookFlow
         {...baseProps}
         meetingTypes={[
@@ -88,6 +88,11 @@ describe('BookFlow', () => {
     const second = screen.getByRole('button', { name: /Созвон с командой/ });
     expect(second.textContent).toContain('60 мин');
     expect(screen.getByText('Синк по текущим задачам')).toBeTruthy();
+    const typeCards = [...container.querySelectorAll('.meeting-type-card__button')];
+    expect(typeCards.map((card) => card.textContent)).toEqual([
+      'Консультация — 30 мин',
+      'Созвон с командой — 60 мин',
+    ]);
     expect(screen.queryByText(/Личный кабинет/i)).toBeNull();
   });
 

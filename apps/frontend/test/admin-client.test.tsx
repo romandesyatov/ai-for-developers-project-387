@@ -77,6 +77,12 @@ describe('AdminClient', () => {
     expect(items[0]?.textContent).toContain('Разберём задачу и наметим план');
     expect(items[1]?.textContent).toContain('Созвон с командой');
     expect(items[1]?.textContent).toContain('60 мин');
+    const options = within(screen.getByLabelText('Тип встречи')).getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Выберите тип встречи',
+      'Консультация — 30 мин',
+      'Созвон с командой — 60 мин',
+    ]);
     expect(screen.getByText('Записей пока нет.')).toBeTruthy();
     expect(screen.getByText('Выберите день, чтобы посмотреть расписание.')).toBeTruthy();
   });
