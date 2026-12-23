@@ -151,7 +151,7 @@ namespace Api {
   /** List owner-local days in the horizon with at least one free slot of a meeting type. */
   @get
   @route("/slots/available-days")
-  op listAvailableDays(@query meetingTypeId: int32): AvailableDay[] | BadRequest;
+  op listAvailableDays(@query @minValue(1) meetingTypeId: int32): AvailableDay[] | BadRequest;
 
   /** Create a slot inside the owner working hours and booking horizon. */
   @post

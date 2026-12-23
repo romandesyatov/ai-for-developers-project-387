@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
-import { createOwnerHorizon, listFreeSlotRows, ownerDayInHorizon } from '../availability.js';
+import { createOwnerHorizon, listUnbookedSlotRows, ownerDayInHorizon } from '../availability.js';
 import type { ScheduleConfig } from '../config.js';
 import { errorBody, invalid, parseBodyObject, parseIdParam, type ParseResult } from '../http.js';
 
@@ -81,33 +81,26 @@ export const registerMeetingTypesRoutes = (
   app.get('/api/meeting-types', async (request) => {
     const query = request.query as { available?: string };
     const availableOnly = query.available === 'true' || query.available === '1';
-
-    if (availableOnly) {
-      const horizon = createOwnerHorizon(schedule.timezone);
-      const availableTypeIds = new Set<number>();
-
-      for (const slot of listFreeSlotRows(db)) {
-        if (ownerDayInHorizon(slot.start_utc, horizon) !== null) {
-          availableTypeIds.add(slot.meeting_type_id);
-        }
-      }
-
-      const rows = db
-        .prepare(
-          'SELECT id, name, description, duration_minutes FROM meeting_types WHERE archived = 0 ORDER BY duration_minutes, id',
-        )
-        .all() as unknown as MeetingTypeRow[];
-
-      return rows.filter((row) => availableTypeIds.has(row.id)).map(toResponse);
-    }
-
     const rows = db
       .prepare(
         'SELECT id, name, description, duration_minutes FROM meeting_types WHERE archived = 0 ORDER BY duration_minutes, id',
       )
       .all() as unknown as MeetingTypeRow[];
 
-    return rows.map(toResponse);
+    if (!availableOnly) {
+      return rows.map(toResponse);
+    }
+
+    const horizon = createOwnerHorizon(schedule.timezone);
+    const availableTypeIds = new Set<number>();
+
+    for (const slot of listUnbookedSlotRows(db)) {
+      if (ownerDayInHorizon(slot.start_utc, horizon) !== null) {
+        availableTypeIds.add(slot.meeting_type_id);
+      }
+    }
+
+    return rows.filter((row) => availableTypeIds.has(row.id)).map(toResponse);
   });
 
   app.delete<{ Params: { id: string } }>('/api/meeting-types/:id', async (request, reply) => {

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { DateTime } from 'luxon';
-import { E2E_API_PORT, E2E_OWNER_TIMEZONE } from './config';
+import { E2E_BASE_URL, E2E_OWNER_TIMEZONE } from './config';
 
+const FRONTEND_ORIGIN = new URL(E2E_BASE_URL).origin;
 const MEETING_TYPE_NAME = 'Консультация';
 const MEETING_TYPE_DESCRIPTION = 'Разберём задачу и наметим план';
 const MEETING_TYPE_DURATION = 30;
@@ -14,7 +15,13 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
   const apiRequests: string[] = [];
   page.on('request', (request) => {
     try {
-      if (new URL(request.url()).port === String(E2E_API_PORT)) {
+      const url = new URL(request.url());
+
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return;
+      }
+
+      if (url.origin !== FRONTEND_ORIGIN || url.pathname.startsWith('/api/')) {
         apiRequests.push(request.url());
       }
     } catch {

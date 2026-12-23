@@ -193,7 +193,7 @@ describe('BookFlow', () => {
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
-  it('shows an availability loading error without the false empty schedule message', () => {
+  it('shows an availability loading error without false no-slots copy', () => {
     render(
       <BookFlow
         {...baseProps}
@@ -204,15 +204,24 @@ describe('BookFlow', () => {
     );
 
     expect(screen.getByRole('alert').textContent).toBe('Не удалось загрузить доступные дни');
+    expect(screen.queryByText(/Нет свободных слотов/)).toBeNull();
+    expect(screen.queryByText('Серым отмечены дни без свободных слотов.')).toBeNull();
+    expect(
+      screen.queryByText('В ближайшие 14 дней нет свободных слотов для этого типа встречи.'),
+    ).toBeNull();
     const calendar = screen.getByRole('group', { name: 'Календарь на 14 дней' });
     const dayButtons = within(calendar).getAllByRole('button');
     expect(dayButtons).toHaveLength(14);
     for (const dayButton of dayButtons) {
       expect((dayButton as HTMLButtonElement).disabled).toBe(true);
+      expect(dayButton.getAttribute('title')).toBe('Доступность не загружена');
+      expect(dayButton.getAttribute('aria-label')).toBe(
+        `${dayButton.textContent} — Доступность не загружена`,
+      );
+      expect(dayButton.getAttribute('aria-label')).not.toContain('Нет свободных слотов');
     }
-    expect(
-      screen.queryByText('В ближайшие 14 дней нет свободных слотов для этого типа встречи.'),
-    ).toBeNull();
+    fireEvent.click(dayButtons[0] as HTMLElement);
+    expect(navigation.push).not.toHaveBeenCalled();
   });
 
   it('keeps the existing empty state when opening an unavailable day directly', () => {

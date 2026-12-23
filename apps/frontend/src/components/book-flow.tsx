@@ -62,6 +62,8 @@ export const BookFlow = ({
   const availableDaySet = new Set(availableDays);
   const isDayAvailable = (date: string): boolean =>
     availableDaysError === null && availableDaySet.has(date);
+  const unavailableDayReason =
+    availableDaysError !== null ? 'Доступность не загружена' : 'Нет свободных слотов';
 
   const handleSelectDay = (date: string) => {
     if (selectedType === null || !isDayAvailable(date)) {
@@ -200,8 +202,8 @@ export const BookFlow = ({
                       type="button"
                       className={available ? 'day-btn' : 'day-btn day-btn--unavailable'}
                       disabled={!available}
-                      title={available ? undefined : 'Нет свободных слотов'}
-                      aria-label={available ? undefined : `${label} — Нет свободных слотов`}
+                      title={available ? undefined : unavailableDayReason}
+                      aria-label={available ? undefined : `${label} — ${unavailableDayReason}`}
                       aria-pressed={selectedDay === date}
                       onClick={() => handleSelectDay(date)}
                     >
@@ -210,7 +212,9 @@ export const BookFlow = ({
                   );
                 })}
               </div>
-              <p className="day-hint">Серым отмечены дни без свободных слотов.</p>
+              {availableDaysError === null ? (
+                <p className="day-hint">Серым отмечены дни без свободных слотов.</p>
+              ) : null}
             </section>
           ) : (
             <>
