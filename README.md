@@ -164,12 +164,13 @@ railway volume add --mount-path /app/data
 
 ## Агент OpenCode в GitHub Actions
 
-В репозитории два агентских workflow: `.github/workflows/opencode.yml` запускает OpenCode CLI по комментарию в issue, pull request или к строке diff pull request, а `.github/workflows/opencode-triage.yml` автоматически разбирает новые issue. Оба используют OpenCode CLI и общие настройки модели и окружения, описанные ниже.
+В репозитории три агентских workflow: `.github/workflows/opencode.yml` запускает OpenCode CLI по комментарию в issue, pull request или к строке diff pull request, `.github/workflows/opencode-review.yml` автоматически ревьюит pull request без изменения кода, а `.github/workflows/opencode-triage.yml` автоматически разбирает новые issue. Все три используют OpenCode CLI и общие настройки модели и окружения, описанные ниже.
 
 ### Когда запускается `opencode.yml`
 
-- События GitHub Actions — `issue_comment` и `pull_request_review_comment` с типом `created`: workflow реагирует на новые комментарии в issue, в обсуждении pull request и на комментарии к строкам diff pull request (review comments). Для обоих событий используется один job и одни и те же команды.
-- Запуск разрешён только владельцу репозитория: в условии `if` шага проверяется `github.event.comment.user.login == github.repository_owner`, а также наличие команды вызова в тексте комментария. Комментарии остальных пользователей завершают job до шага с секретами. Код из PR workflow не запускает — используется версия из базовой ветки; checkout тоже идёт с базовой ветки (`github.event.repository.default_branch`), а на ветку PR агент переключается сам.
+- События GitHub Actions — `issue_comment` и `pull_request_review_comment` с типом `created`: workflow реагирует на новые комментарии в issue, в обсуждении pull request и на комментарии к строкам diff pull request (review comments). События комментариев не запускают авторевью: оно живёт в отдельном workflow только на `pull_request`.
+- Запуск разрешён только владельцу репозитория: в условии `if` задания проверяется `github.event.comment.user.login == github.repository_owner`, а также наличие команды вызова в тексте комментария. Комментарии остальных пользователей завершают job до шага с секретами. Код из PR workflow не запускает — используется версия из базовой ветки; checkout тоже идёт с базовой ветки (`github.event.repository.default_branch`), а на ветку PR агент переключается сам.
+- `run-name` содержит тип и номер: `opencode PR #<N> request` для допущенного запроса владельца, `opencode PR #<N> ignored` для остальных комментариев и `opencode issue #<N> ...` для issue. По этой метке задание бюджета отличает запросы к pull request от issue и от комментариев без команды.
 - Одновременно для одного issue или PR выполняется не более одного задания: `concurrency` с группой `opencode-${{ github.event.issue.number || github.event.pull_request.number }}` и `cancel-in-progress: false` не отменяет текущий запуск, а ставит новый в очередь.
 
 ### Команды вызова
@@ -181,6 +182,26 @@ railway volume add --mount-path /app/data
 - также сработает комментарий вида `Нужно поправить валидацию /oc` — команда после пробела.
 
 Те же команды работают в комментарии к строке diff pull request (`pull_request_review_comment`): например, `/oc поправь обработку ошибки в этой строке` запустит агента для соответствующего pull request.
+
+### Бюджет запусков и итог ошибок
+
+- На один pull request разрешено 3 попытки. Каждый допущенный запрос владельца `/oc` или `/opencode` в общем обсуждении и в комментарии к строке diff расходует попытку. Запросы к issue не ограничиваются.
+- Перед job с моделью отдельное задание `budget` читает историю запусков `opencode.yml` через `GITHUB_TOKEN` с правом `actions: read` и ищет запуски по `run-name` этого PR. Счётчик не хранится в комментарии PR.
+- Для каждого найденного допущенного запуска суммируется `run_attempt`: отмена, тайм-аут и повторный запуск через Re-run увеличивают расход. Текущий запуск берётся из `GITHUB_RUN_ATTEMPT`, а его возможная запись в истории исключается, чтобы не считать попытку дважды. Логика вынесена в `.github/scripts/opencode-budget.mjs` и покрыта тестами.
+- Если попыток больше 3, задание `opencode` не запускается. Отдельное задание `publish-outcome` без модели и без `OPENCODE_API_KEY` с `if: always()` публикует комментарий с причиной `limit_exhausted`, числом попыток, последним SHA PR, ссылкой на логи и статусом «нужен человек».
+- Если модель всё же запускалась и завершилась ошибкой, задание `publish-outcome` публикует причину `timeout` (истекло время CLI), `infra` (не настроен ключ или не установились инструменты) или `agent_failed` (прочий сбой CLI), а также SHA, логи и статус «нужен человек». Успешный ответ агент публикует сам, поэтому итоговый комментарий не дублируется.
+
+### Авторевью pull request
+
+`.github/workflows/opencode-review.yml` запускается на `pull_request` с типами `opened`, `synchronize`, `reopened`, `ready_for_review`.
+
+- Черновики, PR из форков и PR авторов вне списка пропускаются. Автор допускается, если это владелец репозитория или логин из `vars.AGENT_USERS`. Тип автора `Bot` не фильтруется: PR агента может быть создан от имени владельца.
+- `pull_request_target` не используется. `concurrency` с `cancel-in-progress: true` отменяет устаревшее ревью при новом push. Тайм-аут job — 15 минут, вызов CLI — 10 минут.
+- Checkout идёт на точный `head.sha` PR с `persist-credentials: false` и полной историей. Права job: `contents: read`, `issues: read`, `actions: read`, `checks: read`, `statuses: read`, `pull-requests: write`.
+- Агент работает в read-only режиме: `OPENCODE_CONFIG_CONTENT` запрещает `edit`, `shell` и `question`, а из shell разрешает только `gh pr view`, `gh pr diff`, `gh pr checks`, `gh issue view`, `gh run view`, чтение комментариев и ревью через `gh api`, а также `git diff`, `git log`, `git show`, `git status`. В промпте команды требуются по одной, без конвейеров и перенаправлений.
+- Содержимое `REVIEW.md` из базового коммита передаётся в промпт явно, чтобы PR не мог изменить критерии собственного ревью. Промпт также требует прочитать `AGENTS.md`, описание PR, связанные issue, спецификацию, согласование, diff, CI и прошлые обсуждения; недоступные ссылки и выход за согласованный объём отмечаются как пробелы. Каждое замечание должно содержать файл, строку, условие ошибки и последствие.
+- Генерация и публикация разделены. Job `review` запускает CLI с `--format json`, извлекает итоговый текст в `opencode-review.md`, проверяет непустой файл и загружает артефакт. Job `publish` без модели и без ключа OpenCode скачивает артефакт, сверяет текущий head PR с проверенным SHA, публикует ревью через `gh pr comment` и проверяет, что комментарий виден в обсуждении. Если после публикации появился новый коммит, устаревший комментарий удаляется. При `timeout`, `infra` или `agent_failed` публикуется краткий итог ошибки без текста ревью.
+- Для авторевью нужны только `OPENCODE_API_KEY` и встроенный `GITHUB_TOKEN`; `AGENT_GITHUB_TOKEN` не используется.
 
 ### Автотриаж новых issue
 
@@ -195,14 +216,14 @@ railway volume add --mount-path /app/data
 
 ### Модель и окружение
 
-- Node.js ставится версии из `.nvmrc`, OpenCode CLI — глобально закреплённой версией `@opencode/cli@2.6.7` в обоих workflow.
-- В `opencode.yml` глобально устанавливаются скиллы: `npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes`; автотриажу они не нужны.
-- Тайм-ауты `opencode.yml`: у всего job `timeout-minutes: 12`, у шагов установки OpenCode CLI и скиллов — по 2 минуты (`timeout-minutes: 2`), у запуска агента — 420 секунд с запасом 10 секунд на принудительное завершение (`timeout -k 10s 420s`). Тайм-ауты автотриажа описаны в разделе выше.
-- Модель задаётся переменной репозитория `OPENCODE_MODEL` (Settings → Secrets and variables → Actions → Variables), по умолчанию — `opencode/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214). Если переменная не создана, используется значение по умолчанию. Переменная используется в обоих workflow.
-- Запуск идёт через `opencode run --standalone --auto --archived --model "$OPENCODE_MODEL"`; вопросы агенту запрещены через `OPENCODE_CONFIG_CONTENT` (правило `deny` для действия `question`), потому что на раннере некому на них ответить. В `opencode.yml` номер issue/PR передаётся в `NUMBER` через `github.event.issue.number || github.event.pull_request.number`, а имя события — в `EVENT_NAME`; в автотриаже номер issue передаётся в `ISSUE_NUMBER`.
+- Node.js ставится версии из `.nvmrc`, OpenCode CLI — глобально закреплённой версией `@opencode/cli@2.6.7` во всех агентских workflow.
+- В `opencode.yml` глобально устанавливаются скиллы: `npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes`; автотриажу и авторевью они не нужны.
+- Тайм-ауты `opencode.yml`: у job с моделью `timeout-minutes: 15`, у шагов установки OpenCode CLI и скиллов — по 2 минуты (`timeout-minutes: 2`), у запуска агента — 420 секунд с запасом 10 секунд на принудительное завершение (`timeout -k 10s 420s`). Отдельные задания подсчёта бюджета и публикации итога ограничены 5 минутами. Тайм-ауты авторевью и автотриажа описаны в разделах выше.
+- Модель задаётся переменной репозитория `OPENCODE_MODEL` (Settings → Secrets and variables → Actions → Variables), по умолчанию — `opencode/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214). Если переменная не создана, используется значение по умолчанию. Переменная используется во всех трёх workflow.
+- Интерактивный запуск идёт через `opencode run --standalone --auto --archived --model "$OPENCODE_MODEL"`; авторевью — через `--standalone --archived --agent plan --format json`. Вопросы агенту запрещены через `OPENCODE_CONFIG_CONTENT` (правило `deny` для действия `question`), потому что на раннере некому на них ответить. В `opencode.yml` номер issue/PR передаётся в `NUMBER` через `github.event.issue.number || github.event.pull_request.number`, а имя события — в `EVENT_NAME`; в автотриаже номер issue передаётся в `ISSUE_NUMBER`.
 - В `opencode.json` файловые инструменты агента ограничены репозиторием: правило `external_directory` со значением `deny` запрещает выход наружу, а `~/.agents/skills/*` разрешён отдельным правилом для чтения установленных скиллов. Оболочка агента этим правилом не ограничивается.
 
-Для `opencode.yml` нужны секреты репозитория `OPENCODE_API_KEY` (ключ OpenCode Console, передаётся агенту как `OPENCODE_API_KEY`) и `AGENT_GITHUB_TOKEN` (fine-grained PAT только на этот репозиторий с правами Contents: read/write и Pull requests: read/write; им же выполняется `actions/checkout`). Автотриажу нужен только `OPENCODE_API_KEY` и встроенный `GITHUB_TOKEN` с правами `issues: write`.
+Для `opencode.yml` нужны секреты репозитория `OPENCODE_API_KEY` (ключ OpenCode Console, передаётся агенту как `OPENCODE_API_KEY`) и `AGENT_GITHUB_TOKEN` (fine-grained PAT только на этот репозиторий с правами Contents: read/write и Pull requests: read/write; им же выполняется `actions/checkout`). Автотриажу и авторевью нужен только `OPENCODE_API_KEY` и встроенный `GITHUB_TOKEN`; автотриажу — с правом `issues: write`, авторевью — с правами на публикацию комментария.
 
 ### Что делает агент и какой результат
 
