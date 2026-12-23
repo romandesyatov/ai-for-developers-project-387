@@ -11,6 +11,8 @@ import { useBrowserTimeZone } from '@/lib/use-browser-time-zone';
 interface BookFlowProps {
   meetingTypes: MeetingType[];
   horizonDays: string[];
+  availableDays: string[];
+  availableDaysError: string | null;
   selectedType: MeetingType | null;
   selectedDay: string | null;
   slots: SlotListItem[];
@@ -20,6 +22,8 @@ interface BookFlowProps {
 export const BookFlow = ({
   meetingTypes,
   horizonDays,
+  availableDays,
+  availableDaysError,
   selectedType,
   selectedDay,
   slots,
@@ -55,8 +59,12 @@ export const BookFlow = ({
     router.push(`/book?type=${meetingType.id}`);
   };
 
+  const availableDaySet = new Set(availableDays);
+  const isDayAvailable = (date: string): boolean =>
+    availableDaysError === null && availableDaySet.has(date);
+
   const handleSelectDay = (date: string) => {
-    if (selectedType === null) {
+    if (selectedType === null || !isDayAvailable(date)) {
       return;
     }
 
@@ -172,19 +180,37 @@ export const BookFlow = ({
                   <p className="card-sub">Доступны ближайшие 14 дней</p>
                 </div>
               </div>
+              {availableDaysError !== null ? (
+                <p role="alert" className="callout callout--error day-message">
+                  {availableDaysError}
+                </p>
+              ) : availableDays.length === 0 ? (
+                <p className="empty-state day-message">
+                  В ближайшие 14 дней нет свободных слотов для этого типа встречи.
+                </p>
+              ) : null}
               <div className="day-strip" role="group" aria-label="Календарь на 14 дней">
-                {horizonDays.map((date) => (
-                  <button
-                    key={date}
-                    type="button"
-                    className="day-btn"
-                    aria-pressed={selectedDay === date}
-                    onClick={() => handleSelectDay(date)}
-                  >
-                    {formatDayLabel(date)}
-                  </button>
-                ))}
+                {horizonDays.map((date) => {
+                  const available = isDayAvailable(date);
+                  const label = formatDayLabel(date);
+
+                  return (
+                    <button
+                      key={date}
+                      type="button"
+                      className={available ? 'day-btn' : 'day-btn day-btn--unavailable'}
+                      disabled={!available}
+                      title={available ? undefined : 'Нет свободных слотов'}
+                      aria-label={available ? undefined : `${label} — Нет свободных слотов`}
+                      aria-pressed={selectedDay === date}
+                      onClick={() => handleSelectDay(date)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
+              <p className="day-hint">Серым отмечены дни без свободных слотов.</p>
             </section>
           ) : (
             <>

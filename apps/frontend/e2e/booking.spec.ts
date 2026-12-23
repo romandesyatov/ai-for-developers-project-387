@@ -33,6 +33,17 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
   const dayLabel = DateTime.fromISO(ownerDay, { zone: 'utc' })
     .setLocale('ru')
     .toFormat('d MMMM, ccc');
+  const unavailableDay = DateTime.fromISO(ownerDay, { zone: ownerZone })
+    .plus({ days: 2 })
+    .toISODate();
+
+  if (unavailableDay === null) {
+    throw new Error('Не удалось вычислить недоступный день');
+  }
+
+  const unavailableDayLabel = DateTime.fromISO(unavailableDay, { zone: 'utc' })
+    .setLocale('ru')
+    .toFormat('d MMMM, ccc');
 
   await test.step('владелец создаёт тип встречи и слот', async () => {
     await page.goto('/admin');
@@ -96,6 +107,11 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
     await expect(page.getByText(MEETING_TYPE_DESCRIPTION)).toBeVisible();
 
     const calendar = page.getByRole('group', { name: 'Календарь на 14 дней' });
+    await expect(calendar.getByRole('button')).toHaveCount(14);
+    await expect(page.getByText('Серым отмечены дни без свободных слотов.')).toBeVisible();
+    await expect(
+      calendar.getByRole('button', { name: `${unavailableDayLabel} — Нет свободных слотов` }),
+    ).toBeDisabled();
     await calendar.getByRole('button', { name: dayLabel }).click();
     await expect(page).toHaveURL(new RegExp(`/book\\?type=\\d+&day=${ownerDay}$`));
 

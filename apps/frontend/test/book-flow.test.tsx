@@ -34,6 +34,8 @@ const horizonDays = buildOwnerHorizonDays('UTC', DateTime.fromISO('2027-01-05T12
 const baseProps = {
   meetingTypes: [consultation],
   horizonDays,
+  availableDays: horizonDays,
+  availableDaysError: null,
   selectedType: null,
   selectedDay: null,
   slots: [],
@@ -144,6 +146,87 @@ describe('BookFlow', () => {
     expect(navigation.push).toHaveBeenNthCalledWith(1, '/book?type=1&day=2027-01-05');
     expect(navigation.push).toHaveBeenNthCalledWith(2, '/book?type=1&day=2027-01-06');
     expect(navigation.push).toHaveBeenLastCalledWith('/book?type=1&day=2027-01-06');
+  });
+
+  it('shows unavailable days disabled with a hint and only navigates from available days', () => {
+    render(
+      <BookFlow
+        {...baseProps}
+        selectedType={consultation}
+        availableDays={['2027-01-06', '2027-01-10']}
+      />,
+    );
+
+    expect(screen.getByText('Серым отмечены дни без свободных слотов.')).toBeTruthy();
+    const calendar = screen.getByRole('group', { name: 'Календарь на 14 дней' });
+    const dayButtons = within(calendar).getAllByRole('button');
+    expect(dayButtons).toHaveLength(14);
+
+    const availableButton = within(calendar).getByRole('button', { name: '6 января, ср' });
+    expect((availableButton as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(availableButton);
+    expect(navigation.push).toHaveBeenCalledWith('/book?type=1&day=2027-01-06');
+
+    const unavailableButton = within(calendar).getByRole('button', {
+      name: '5 января, вт — Нет свободных слотов',
+    });
+    expect((unavailableButton as HTMLButtonElement).disabled).toBe(true);
+    expect(unavailableButton.getAttribute('title')).toBe('Нет свободных слотов');
+    fireEvent.click(unavailableButton);
+    expect(navigation.push).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables all horizon days and explains when no days are available', () => {
+    render(<BookFlow {...baseProps} selectedType={consultation} availableDays={[]} />);
+
+    const calendar = screen.getByRole('group', { name: 'Календарь на 14 дней' });
+    const dayButtons = within(calendar).getAllByRole('button');
+    expect(dayButtons).toHaveLength(14);
+    for (const dayButton of dayButtons) {
+      expect((dayButton as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(
+      screen.getByText('В ближайшие 14 дней нет свободных слотов для этого типа встречи.'),
+    ).toBeTruthy();
+
+    fireEvent.click(dayButtons[0] as HTMLElement);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
+  it('shows an availability loading error without the false empty schedule message', () => {
+    render(
+      <BookFlow
+        {...baseProps}
+        selectedType={consultation}
+        availableDays={horizonDays}
+        availableDaysError="Не удалось загрузить доступные дни"
+      />,
+    );
+
+    expect(screen.getByRole('alert').textContent).toBe('Не удалось загрузить доступные дни');
+    const calendar = screen.getByRole('group', { name: 'Календарь на 14 дней' });
+    const dayButtons = within(calendar).getAllByRole('button');
+    expect(dayButtons).toHaveLength(14);
+    for (const dayButton of dayButtons) {
+      expect((dayButton as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(
+      screen.queryByText('В ближайшие 14 дней нет свободных слотов для этого типа встречи.'),
+    ).toBeNull();
+  });
+
+  it('keeps the existing empty state when opening an unavailable day directly', () => {
+    render(
+      <BookFlow
+        {...baseProps}
+        selectedType={consultation}
+        selectedDay="2027-01-05"
+        slots={[]}
+        availableDays={['2027-01-06']}
+      />,
+    );
+
+    expect(screen.getByText('Свободных слотов в этот день нет.')).toBeTruthy();
   });
 
   it('shows free slots of the selected day in the browser timezone', () => {
