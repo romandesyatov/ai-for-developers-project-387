@@ -9,6 +9,24 @@ on:
   pull_request_review_comment:
     types: [created]
 
+# Имя запуска должно сохранять номер PR и признак допущенного запроса:
+# по нему задание бюджета находит попытки в истории Actions. Условие допуска
+# здесь должно совпадать с условием if задания budget.
+run-name: >-
+  opencode ${{
+  (github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request != null) && 'PR' || 'issue'
+  }} #${{
+  github.event.issue.number || github.event.pull_request.number
+  }} ${{
+  (
+  github.event.comment.user.login == github.repository_owner &&
+  (contains(github.event.comment.body, ' /oc') ||
+  startsWith(github.event.comment.body, '/oc') ||
+  contains(github.event.comment.body, ' /opencode') ||
+  startsWith(github.event.comment.body, '/opencode'))
+  ) && 'request' || 'ignored'
+  }}
+
 permissions: {}
 
 concurrency:
@@ -16,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  opencode:
+  budget:
     if: |
       github.event.comment.user.login == github.repository_owner &&
       (contains(github.event.comment.body, ' /oc') ||
@@ -24,15 +42,51 @@ jobs:
        contains(github.event.comment.body, ' /opencode') ||
        startsWith(github.event.comment.body, '/opencode'))
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      allowed: ${{ steps.count.outputs.allowed }}
+      limited: ${{ steps.count.outputs.limited }}
+      used: ${{ steps.count.outputs.used }}
+      limit: ${{ steps.count.outputs.limit }}
+    steps:
+      - name: Checkout budget script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: .github/scripts
+
+      - name: Count admitted requests for this pull request
+        id: count
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          IS_PR: ${{ github.event_name == 'pull_request_review_comment' || github.event.issue.pull_request != null }}
+          BUDGET_LIMIT: '3'
+        run: node .github/scripts/opencode-budget.mjs
+
+  opencode:
+    needs: budget
+    if: needs.budget.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    # Запас больше суммы ограниченных шагов, чтобы классификация успела
+    # записать причину; итог публикует отдельное задание без модели.
+    timeout-minutes: 15
     permissions:
       contents: read
       issues: write
       pull-requests: write
+    outputs:
+      outcome: ${{ steps.classify.outputs.outcome }}
     steps:
       # Ветку и PR агент отправляет токеном из AGENT_GITHUB_TOKEN, поэтому на
       # его PR запускаются CI и авторевью.
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Для pull_request_review_comment checkout идёт с merge-ветки PR,
@@ -41,25 +95,30 @@ jobs:
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        id: node
         with:
           node-version-file: .nvmrc
 
       - name: Install OpenCode
+        id: install
         timeout-minutes: 2
         # CLI агента это инструмент раннера, а не зависимость приложения,
         # поэтому он ставится глобально с закреплённой версией.
         run: npm install --global @opencode/cli@2.6.7
 
       - name: Install skills
+        id: skills
         timeout-minutes: 2
         run: npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes
 
       - name: Configure git author
+        id: git
         run: |
           git config --global user.name "opencode-agent"
           git config --global user.email "opencode-agent@users.noreply.github.com"
 
       - name: Run OpenCode
+        id: agent
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           # Комментарии идут через GITHUB_TOKEN: события от него не запускают
@@ -73,6 +132,12 @@ jobs:
           # На раннере некому ответить на вопрос агента.
           OPENCODE_CONFIG_CONTENT: '{"permissions":[{"action":"question","resource":"*","effect":"deny"}]}'
         run: |
+          set +e
+          if [ -z "${OPENCODE_API_KEY:-}" ]; then
+            echo "outcome=infra" >> "$GITHUB_OUTPUT"
+            echo "::error::OPENCODE_API_KEY is not configured"
+            exit 1
+          fi
           timeout -k 10s 420s opencode run --standalone --auto --archived --model "$OPENCODE_MODEL" "
             You are the coding agent of the repository $GITHUB_REPOSITORY, started by GitHub Actions.
             A trusted human commented (event $EVENT_NAME) on issue or pull request #$NUMBER. The comment is your task.
@@ -94,3 +159,107 @@ jobs:
             Comment:
             $COMMENT_BODY
           " < /dev/null
+          code=$?
+          set -e
+          if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+            echo "outcome=timeout" >> "$GITHUB_OUTPUT"
+            echo "::error::OpenCode CLI timed out"
+            exit 1
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "outcome=agent_failed" >> "$GITHUB_OUTPUT"
+            echo "::error::OpenCode CLI exited with code $code"
+            exit 1
+          fi
+          echo "outcome=success" >> "$GITHUB_OUTPUT"
+
+      - name: Classify agent outcome
+        id: classify
+        if: always()
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          NODE_OUTCOME: ${{ steps.node.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          SKILLS_OUTCOME: ${{ steps.skills.outcome }}
+          GIT_OUTCOME: ${{ steps.git.outcome }}
+          AGENT_RESULT: ${{ steps.agent.outcome }}
+          AGENT_OUTCOME: ${{ steps.agent.outputs.outcome }}
+        run: |
+          outcome="$AGENT_OUTCOME"
+          if [ "$CHECKOUT_OUTCOME" != "success" ] ||
+             [ "$NODE_OUTCOME" != "success" ] ||
+             [ "$INSTALL_OUTCOME" != "success" ] ||
+             [ "$SKILLS_OUTCOME" != "success" ] ||
+             [ "$GIT_OUTCOME" != "success" ]; then
+            outcome=infra
+          elif [ "$AGENT_RESULT" != "success" ]; then
+            outcome="${outcome:-agent_failed}"
+          elif [ -z "$outcome" ]; then
+            outcome=agent_failed
+          fi
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+          if [ "$outcome" != "success" ]; then
+            exit 1
+          fi
+
+  publish-outcome:
+    needs: [budget, opencode]
+    if: |
+      always() &&
+      needs.budget.result != 'skipped' &&
+      (github.event_name == 'pull_request_review_comment' ||
+       github.event.issue.pull_request != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Publish exhausted or failed result without the model
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          BUDGET_RESULT: ${{ needs.budget.result }}
+          ALLOWED: ${{ needs.budget.outputs.allowed }}
+          USED: ${{ needs.budget.outputs.used }}
+          LIMIT: ${{ needs.budget.outputs.limit }}
+          MODEL_RESULT: ${{ needs.opencode.result }}
+          MODEL_OUTCOME: ${{ needs.opencode.outputs.outcome }}
+        run: |
+          set -euo pipefail
+          reason=""
+          if [ "$BUDGET_RESULT" != "success" ]; then
+            reason=infra
+          elif [ "$ALLOWED" != "true" ]; then
+            reason=limit_exhausted
+          elif [ "$MODEL_RESULT" != "success" ]; then
+            reason="${MODEL_OUTCOME:-agent_failed}"
+          fi
+          if [ -z "$reason" ]; then
+            exit 0
+          fi
+
+          head_sha=$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          marker="<!-- opencode-outcome:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:${reason} -->"
+          body_file="$RUNNER_TEMP/opencode-outcome.md"
+
+          {
+            printf '%s\n\n' "$marker"
+            printf 'Автоматический запуск OpenCode не выполнен.\n\n'
+            printf 'Причина: `%s`.\n' "$reason"
+            if [ "$reason" = "limit_exhausted" ]; then
+              printf 'Использовано попыток: %s из %s.\n' "$USED" "$LIMIT"
+            fi
+            printf '\nПоследний SHA PR: `%s`.\n' "$head_sha"
+            printf 'Статус: нужен человек. Следующее действие выбирает человек.\n\n'
+            printf 'Логи запуска: %s\n' "$run_url"
+          } > "$body_file"
+
+          gh pr comment "$PR_NUMBER" --body-file "$body_file"
+
+          comments_file="$RUNNER_TEMP/outcome-comments.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" > "$comments_file"
+          if ! jq -e --arg marker "$marker" 'flatten | any(.body | contains($marker))' "$comments_file" > /dev/null; then
+            echo "::error::Outcome comment is not visible in the pull request"
+            exit 1
+          fi
