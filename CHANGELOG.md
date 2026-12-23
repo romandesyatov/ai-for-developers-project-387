@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.1.1...v1.2.0) (2026-12-23)
+
+
+### Features
+
+* **api:** sort meeting types by duration ([#24](https://github.com/romandesyatov/ai-for-developers-project-387/issues/24)) ([bc3801c](https://github.com/romandesyatov/ai-for-developers-project-387/commit/bc3801ccedc7555b4599eac1dfff5121533d4650))
+* **api:** sort meeting types by duration ([#24](https://github.com/romandesyatov/ai-for-developers-project-387/issues/24)) ([168b795](https://github.com/romandesyatov/ai-for-developers-project-387/commit/168b79564858ab1011b7e5528bb6427575e284ba))
+
 ## [1.1.1](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.1.0...v1.1.1) (2026-12-23)
 
 
