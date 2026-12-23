@@ -53,9 +53,95 @@ describe('slots API', () => {
     expect(response.json()).toEqual({
       error: {
         code,
-        message: 'Слот должен полностью укладываться в рабочие часы владельца',
+        message: `Слот должен полностью укладываться в рабочие часы владельца. Допустимое время начала: 09:00–17:15 (America/New_York)`,
       },
     });
+  });
+
+  it('shows the allowed start range for a 30-minute meeting type', async () => {
+    const meetingType = await createMeetingType(context.app, 'Консультация', 30);
+
+    const tooEarly = await context.app.inject({
+      method: 'POST',
+      url: '/api/slots',
+      payload: { meetingTypeId: meetingType.id, start: '2027-01-05T08:59' },
+    });
+    const tooLate = await context.app.inject({
+      method: 'POST',
+      url: '/api/slots',
+      payload: { meetingTypeId: meetingType.id, start: '2027-01-05T17:31' },
+    });
+
+    const expectedMessage =
+      'Слот должен полностью укладываться в рабочие часы владельца. Допустимое время начала: 09:00–17:30 (America/New_York)';
+
+    for (const response of [tooEarly, tooLate]) {
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({
+        error: { code: 'SLOT_OUTSIDE_WORKING_HOURS', message: expectedMessage },
+      });
+    }
+  });
+
+  it('shows the allowed start range for a 45-minute meeting type', async () => {
+    const meetingType = await createMeetingType(context.app, 'Консультация', 45);
+
+    const response = await context.app.inject({
+      method: 'POST',
+      url: '/api/slots',
+      payload: { meetingTypeId: meetingType.id, start: '2027-01-05T17:16' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({
+      error: {
+        code: 'SLOT_OUTSIDE_WORKING_HOURS',
+        message:
+          'Слот должен полностью укладываться в рабочие часы владельца. Допустимое время начала: 09:00–17:15 (America/New_York)',
+      },
+    });
+  });
+
+  it('accepts inclusive boundaries for a 30-minute meeting type', async () => {
+    const meetingType = await createMeetingType(context.app, 'Консультация', 30);
+
+    const first = await context.app.inject({
+      method: 'POST',
+      url: '/api/slots',
+      payload: { meetingTypeId: meetingType.id, start: '2027-01-05T09:00' },
+    });
+    const last = await context.app.inject({
+      method: 'POST',
+      url: '/api/slots',
+      payload: { meetingTypeId: meetingType.id, start: '2027-01-05T17:30' },
+    });
+
+    expect(first.statusCode).toBe(201);
+    expect(last.statusCode).toBe(201);
+  });
+
+  it('reports that no start time is allowed when the meeting type exceeds working hours', async () => {
+    await restartWithSchedule({
+      timezone: 'America/New_York',
+      workingHoursStart: '09:00',
+      workingHoursEnd: '12:00',
+    });
+    const meetingType = await createMeetingType(context.app, 'Долгая встреча', 240);
+
+    const response = await context.app.inject({
+      method: 'POST',
+      url: '/api/slots',
+      payload: { meetingTypeId: meetingType.id, start: '2027-01-05T09:00' },
+    });
+
+    expect(response.statusCode).toBe(400);
+    const body = response.json() as { error: { code: string; message: string } };
+    expect(body.error.code).toBe('SLOT_OUTSIDE_WORKING_HOURS');
+    expect(body.error.message).toContain(
+      'Слот должен полностью укладываться в рабочие часы владельца',
+    );
+    expect(body.error.message).toContain('Допустимого времени начала нет (America/New_York)');
+    expect(body.error.message).not.toContain('–');
   });
 
   it('accepts slots starting at 09:00 and ending exactly at 18:00', async () => {
@@ -294,19 +380,15 @@ describe('slots API', () => {
       meetingTypeId: meetingType.id,
       startUtc: '2027-01-05T07:15:00.000Z',
     });
+    const expectedMessage =
+      'Слот должен полностью укладываться в рабочие часы владельца. Допустимое время начала: 08:00–11:00 (Europe/Berlin)';
     expect(tooEarly.statusCode).toBe(400);
     expect(tooEarly.json()).toEqual({
-      error: {
-        code: 'SLOT_OUTSIDE_WORKING_HOURS',
-        message: 'Слот должен полностью укладываться в рабочие часы владельца',
-      },
+      error: { code: 'SLOT_OUTSIDE_WORKING_HOURS', message: expectedMessage },
     });
     expect(tooLate.statusCode).toBe(400);
     expect(tooLate.json()).toEqual({
-      error: {
-        code: 'SLOT_OUTSIDE_WORKING_HOURS',
-        message: 'Слот должен полностью укладываться в рабочие часы владельца',
-      },
+      error: { code: 'SLOT_OUTSIDE_WORKING_HOURS', message: expectedMessage },
     });
     expect(exactEnd.statusCode).toBe(201);
   });

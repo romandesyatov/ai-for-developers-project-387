@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useState } from 'react';
+import { startTransition, useActionState, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { initialAdminActionState, initialCreateSlotActionState } from '@/lib/action-state';
 import {
@@ -93,12 +93,25 @@ export const AdminClient = ({
     initialCreateSlotActionState,
   );
   const [slotMeetingTypeId, setSlotMeetingTypeId] = useState('');
+  const [slotDate, setSlotDate] = useState('');
+  const [slotTime, setSlotTime] = useState('');
+  const [prevSlotState, setPrevSlotState] = useState(slotState);
   const [dayInput, setDayInput] = useState(selectedDay ?? '');
   const [prevSelectedDay, setPrevSelectedDay] = useState(selectedDay);
 
   if (selectedDay !== prevSelectedDay) {
     setPrevSelectedDay(selectedDay);
     setDayInput(selectedDay ?? '');
+  }
+
+  if (slotState !== prevSlotState) {
+    setPrevSlotState(slotState);
+
+    if (slotState.status === 'success') {
+      setSlotMeetingTypeId('');
+      setSlotDate('');
+      setSlotTime('');
+    }
   }
 
   const selectedSlotTypeId = meetingTypes.some(
@@ -112,6 +125,15 @@ export const AdminClient = ({
       ? (meetingTypes.find((meetingType) => meetingType.id === slotState.slot.meetingTypeId)
           ?.name ?? 'Тип встречи')
       : null;
+
+  const handleSlotSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+
+    startTransition(() => {
+      slotFormAction(formData);
+    });
+  };
 
   const handleDayChange = (value: string) => {
     setDayInput(value);
@@ -174,7 +196,7 @@ export const AdminClient = ({
           ) : null}
         </form>
 
-        <form action={slotFormAction} noValidate className="card form-stack">
+        <form onSubmit={handleSlotSubmit} noValidate className="card form-stack">
           <h2>Новый слот</h2>
           <div className="field">
             <label htmlFor="slot-meeting-type">Тип встречи</label>
@@ -195,7 +217,13 @@ export const AdminClient = ({
           <div className="form-row">
             <div className="field">
               <label htmlFor="slot-date">Дата</label>
-              <input id="slot-date" name="date" type="date" />
+              <input
+                id="slot-date"
+                name="date"
+                type="date"
+                value={slotDate}
+                onChange={(event) => setSlotDate(event.target.value)}
+              />
             </div>
             <div className="field">
               <div className="field-label-row">
@@ -204,7 +232,14 @@ export const AdminClient = ({
                   ({ownerTimeZone})
                 </span>
               </div>
-              <input id="slot-time" name="time" type="time" aria-describedby="slot-time-zone" />
+              <input
+                id="slot-time"
+                name="time"
+                type="time"
+                aria-describedby="slot-time-zone"
+                value={slotTime}
+                onChange={(event) => setSlotTime(event.target.value)}
+              />
             </div>
           </div>
           <div className="form-actions">

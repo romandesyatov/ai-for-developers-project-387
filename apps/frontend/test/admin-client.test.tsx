@@ -210,6 +210,63 @@ describe('AdminClient', () => {
     expect(alert.textContent).toBe(serverMessage);
   });
 
+  it('keeps the selected meeting type, date and time after a working hours error', async () => {
+    const serverMessage =
+      'Слот должен полностью укладываться в рабочие часы владельца. Допустимое время начала: 09:00–17:30 (America/New_York)';
+    actions.createSlotAction.mockResolvedValue({ status: 'error', message: serverMessage });
+    render(
+      <AdminClient
+        {...baseProps}
+        meetingTypes={[{ id: 1, name: 'Консультация', description: '', durationMinutes: 30 }]}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Тип встречи'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2027-01-05' } });
+    fireEvent.change(screen.getByLabelText('Время'), { target: { value: '08:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать слот' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(serverMessage);
+    expect((screen.getByLabelText('Тип встречи') as HTMLSelectElement).value).toBe('1');
+    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe('2027-01-05');
+    expect((screen.getByLabelText('Время') as HTMLInputElement).value).toBe('08:00');
+  });
+
+  it('keeps the slot form values after other validation errors and submits updated values', async () => {
+    const serverMessage = 'Слот пересекается с существующим слотом';
+    actions.createSlotAction.mockResolvedValue({ status: 'error', message: serverMessage });
+    render(
+      <AdminClient
+        {...baseProps}
+        meetingTypes={[{ id: 1, name: 'Консультация', description: '', durationMinutes: 45 }]}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Тип встречи'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Дата'), { target: { value: '2027-01-05' } });
+    fireEvent.change(screen.getByLabelText('Время'), { target: { value: '10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать слот' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(serverMessage);
+    expect((screen.getByLabelText('Тип встречи') as HTMLSelectElement).value).toBe('1');
+    expect((screen.getByLabelText('Дата') as HTMLInputElement).value).toBe('2027-01-05');
+    expect((screen.getByLabelText('Время') as HTMLInputElement).value).toBe('10:00');
+
+    fireEvent.change(screen.getByLabelText('Время'), { target: { value: '11:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать слот' }));
+
+    await waitFor(() => {
+      expect(actions.createSlotAction).toHaveBeenCalledTimes(2);
+    });
+    const [, formData] = actions.createSlotAction.mock.calls[1] as [unknown, FormData];
+    expect(formValues(formData)).toEqual({
+      meetingTypeId: '1',
+      date: '2027-01-05',
+      time: '11:00',
+    });
+  });
+
   it('deletes a meeting type and removes it from the selector after the server refreshes props', async () => {
     actions.deleteMeetingTypeAction.mockResolvedValue({ status: 'success' });
     const meetingTypes = [
