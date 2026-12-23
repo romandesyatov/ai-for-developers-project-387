@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestApp, useFixedTime, type TestContext } from './helpers.js';
+import {
+  createMeetingType,
+  createSlot,
+  createTestApp,
+  useFixedTime,
+  type TestContext,
+} from './helpers.js';
 
 describe('meeting types API', () => {
   let context: TestContext;
@@ -72,6 +78,38 @@ describe('meeting types API', () => {
       description: '',
       durationMinutes: 60,
     });
+  });
+
+  it('orders meeting types by duration ascending with id as tie-breaker', async () => {
+    const long = await createMeetingType(context.app, 'Час', 60);
+    const shortFirst = await createMeetingType(context.app, 'Полчаса', 30);
+    const medium = await createMeetingType(context.app, 'Сорок пять', 45);
+    const shortSecond = await createMeetingType(context.app, 'Ещё полчаса', 30);
+
+    const response = await context.app.inject({ method: 'GET', url: '/api/meeting-types' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([shortFirst, shortSecond, medium, long]);
+  });
+
+  it('orders available meeting types by duration ascending with id as tie-breaker', async () => {
+    useFixedTime('2027-01-05T13:00:00.000Z');
+    const long = await createMeetingType(context.app, 'Час', 60);
+    const shortFirst = await createMeetingType(context.app, 'Полчаса', 30);
+    const medium = await createMeetingType(context.app, 'Сорок пять', 45);
+    const shortSecond = await createMeetingType(context.app, 'Ещё полчаса', 30);
+    await createSlot(context.app, long.id, '2027-01-05T09:00');
+    await createSlot(context.app, medium.id, '2027-01-05T10:00');
+    await createSlot(context.app, shortSecond.id, '2027-01-05T11:00');
+    await createSlot(context.app, shortFirst.id, '2027-01-05T12:00');
+
+    const response = await context.app.inject({
+      method: 'GET',
+      url: '/api/meeting-types?available=true',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([shortFirst, shortSecond, medium, long]);
   });
 
   it('returns description in available meeting types', async () => {
