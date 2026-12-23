@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.1.0...v1.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **admin:** show allowed slot start range and preserve form values ([#16](https://github.com/romandesyatov/ai-for-developers-project-387/issues/16)) ([3eb4adf](https://github.com/romandesyatov/ai-for-developers-project-387/commit/3eb4adffbd46f179c5735179b55cbd4d02d624b0))
+* **admin:** show allowed slot start range and preserve form values ([#16](https://github.com/romandesyatov/ai-for-developers-project-387/issues/16)) ([fb04c97](https://github.com/romandesyatov/ai-for-developers-project-387/commit/fb04c9794c49fe5c0209a71ee7cfee0d49d2b489))
+
 ## [1.1.0](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.0.0...v1.1.0) (2026-12-22)
 
 
