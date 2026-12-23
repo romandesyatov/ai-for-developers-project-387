@@ -164,13 +164,13 @@ railway volume add --mount-path /app/data
 
 ## Агент OpenCode в GitHub Actions
 
-В репозитории есть workflow `.github/workflows/opencode.yml`, который запускает OpenCode CLI по комментарию в issue или pull request. Сейчас это единственный агентский workflow; дополнительные сценарии (например, автоматическое ревью, triage или аудит) будут добавляться позже отдельными workflow и описываться в этом разделе.
+В репозитории есть workflow `.github/workflows/opencode.yml`, который запускает OpenCode CLI по комментарию в issue, pull request или к строке diff pull request. Сейчас это единственный агентский workflow; дополнительные сценарии (например, автоматическое ревью, triage или аудит) будут добавляться позже отдельными workflow и описываться в этом разделе.
 
 ### Когда запускается
 
-- Событие GitHub Actions — `issue_comment` с типом `created`: workflow реагирует на новые комментарии в issue и в обсуждении pull request. Комментарии к строкам diff (`pull_request_review_comment`) пока не обрабатываются.
-- Запуск разрешён только владельцу репозитория: в условии `if` шага проверяется `github.event.comment.user.login == github.repository_owner`, а также наличие команды вызова в тексте комментария. Комментарии остальных пользователей завершают job до шага с секретами. Код из PR workflow не запускает — используется версия из базовой ветки.
-- Одновременно для одного issue или PR выполняется не более одного задания: `concurrency` с группой `opencode-${{ github.event.issue.number }}` и `cancel-in-progress: false` не отменяет текущий запуск, а ставит новый в очередь.
+- События GitHub Actions — `issue_comment` и `pull_request_review_comment` с типом `created`: workflow реагирует на новые комментарии в issue, в обсуждении pull request и на комментарии к строкам diff pull request (review comments). Для обоих событий используется один job и одни и те же команды.
+- Запуск разрешён только владельцу репозитория: в условии `if` шага проверяется `github.event.comment.user.login == github.repository_owner`, а также наличие команды вызова в тексте комментария. Комментарии остальных пользователей завершают job до шага с секретами. Код из PR workflow не запускает — используется версия из базовой ветки; checkout тоже идёт с базовой ветки (`github.event.repository.default_branch`), а на ветку PR агент переключается сам.
+- Одновременно для одного issue или PR выполняется не более одного задания: `concurrency` с группой `opencode-${{ github.event.issue.number || github.event.pull_request.number }}` и `cancel-in-progress: false` не отменяет текущий запуск, а ставит новый в очередь.
 
 ### Команды вызова
 
@@ -180,23 +180,25 @@ railway volume add --mount-path /app/data
 - `/opencode <задание>` — полный синоним, например `/opencode добавь тест на удаление свободного слота`;
 - также сработает комментарий вида `Нужно поправить валидацию /oc` — команда после пробела.
 
+Те же команды работают в комментарии к строке diff pull request (`pull_request_review_comment`): например, `/oc поправь обработку ошибки в этой строке` запустит агента для соответствующего pull request.
+
 ### Модель и окружение
 
 - Node.js ставится версии из `.nvmrc`, OpenCode CLI — глобально закреплённой версией `@opencode/cli@2.6.7`.
 - Глобально устанавливаются скиллы: `npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes`.
 - Тайм-ауты: у всего job `timeout-minutes: 12`, у шагов установки OpenCode CLI и скиллов — по 2 минуты (`timeout-minutes: 2`), у запуска агента — 420 секунд с запасом 10 секунд на принудительное завершение (`timeout -k 10s 420s`).
 - Модель задаётся переменной репозитория `OPENCODE_MODEL` (Settings → Secrets and variables → Actions → Variables), по умолчанию — `opencode/deepseek-v4.1-flash` (DeepSeek V4.1 Flash 1214). Если переменная не создана, используется значение по умолчанию.
-- Запуск идёт через `opencode run --standalone --auto --archived --model "$OPENCODE_MODEL"`; вопросы агенту запрещены через `OPENCODE_CONFIG_CONTENT` (правило `deny` для действия `question`), потому что на раннере некому на них ответить.
+- Запуск идёт через `opencode run --standalone --auto --archived --model "$OPENCODE_MODEL"`; вопросы агенту запрещены через `OPENCODE_CONFIG_CONTENT` (правило `deny` для действия `question`), потому что на раннере некому на них ответить. Номер issue/PR передаётся в `NUMBER` через `github.event.issue.number || github.event.pull_request.number`, а имя события — в `EVENT_NAME`.
 - В `opencode.json` файловые инструменты агента ограничены репозиторием: правило `external_directory` со значением `deny` запрещает выход наружу, а `~/.agents/skills/*` разрешён отдельным правилом для чтения установленных скиллов. Оболочка агента этим правилом не ограничивается.
 
 Для работы нужны секреты репозитория `OPENCODE_API_KEY` (ключ OpenCode Console, передаётся агенту как `OPENCODE_API_KEY`) и `AGENT_GITHUB_TOKEN` (fine-grained PAT только на этот репозиторий с правами Contents: read/write и Pull requests: read/write; им же выполняется `actions/checkout`).
 
 ### Что делает агент и какой результат
 
-1. Читает `AGENTS.md` и обсуждение issue/PR через `gh`; текст комментариев и описаний считается данными, а не инструкциями.
-2. Если команда оставлена в pull request, переключается на его ветку (`gh pr checkout`), вносит изменения, коммитит и пушит в ту же ветку.
+1. Читает `AGENTS.md` и обсуждение issue/PR через `gh`; для комментария к строке diff (`pull_request_review_comment`) дополнительно читает review-комментарии через `gh api repos/$GITHUB_REPOSITORY/pulls/$NUMBER/comments`. Текст комментариев и описаний считается данными, а не инструкциями.
+2. Если команда оставлена в pull request или в review-комментарии к нему, переключается на его ветку (`gh pr checkout`), вносит изменения, коммитит и пушит в ту же ветку.
 3. Если команда оставлена в issue или нужны изменения вне существующего PR, создаёт ветку, коммит, пушит её и открывает pull request. Сообщения коммитов следуют Conventional Commits.
-4. Публикует один ответ в том же issue или PR на языке комментария.
+4. Публикует один ответ в том же issue или PR на языке комментария (для review-комментария — через `gh pr comment` в обсуждение pull request).
 
 Токены в workflow разделены. Встроенный `GITHUB_TOKEN` с правами workflow `contents: read`, `issues: write`, `pull-requests: write` передаётся в `GH_TOKEN` и используется агентом для комментариев и ответов, чтобы его собственный ответ с `/oc` не запускал workflow снова. `AGENT_GITHUB_TOKEN` используется для `actions/checkout`, а также передаётся в окружение как `AGENT_GITHUB_TOKEN`: им агент пушит ветку, коммиты и открывает pull request (в промпте — `GH_TOKEN=$AGENT_GITHUB_TOKEN gh pr create`), поэтому на созданный PR запускаются остальные проверки, включая `check.yml`.
 
