@@ -44,6 +44,10 @@ jobs:
         # поэтому он ставится глобально с закреплённой версией.
         run: npm install --global @opencode/cli@2.6.7
 
+      - name: Install skills
+        timeout-minutes: 2
+        run: npx --yes skills@latest add mattpocock/skills --skill '*' --agent opencode --global --yes
+
       - name: Configure git author
         run: |
           git config --global user.name "opencode-agent"
