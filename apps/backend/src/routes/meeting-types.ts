@@ -95,7 +95,7 @@ export const registerMeetingTypesRoutes = (
            JOIN slots s ON s.type_id = mt.id
            LEFT JOIN bookings b ON b.slot_id = s.id
            WHERE mt.archived = 0 AND b.id IS NULL
-           ORDER BY mt.id, s.start_utc`,
+           ORDER BY mt.duration_minutes, mt.id, s.start_utc`,
         )
         .all() as unknown as AvailableMeetingTypeRow[];
       const now = DateTime.now().setZone(schedule.timezone);
@@ -123,7 +123,7 @@ export const registerMeetingTypesRoutes = (
 
     const rows = db
       .prepare(
-        'SELECT id, name, description, duration_minutes FROM meeting_types WHERE archived = 0 ORDER BY id',
+        'SELECT id, name, description, duration_minutes FROM meeting_types WHERE archived = 0 ORDER BY duration_minutes, id',
       )
       .all() as unknown as MeetingTypeRow[];
 
