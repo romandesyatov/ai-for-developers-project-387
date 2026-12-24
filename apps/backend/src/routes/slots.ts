@@ -140,7 +140,7 @@ const parseMeetingTypeIdQuery = (rawMeetingTypeId: unknown): ParseResult<number>
   const meetingTypeId = parseIdParam(rawMeetingTypeId);
 
   if (meetingTypeId === null) {
-    return invalid('INVALID_MEETING_TYPE', 'Тип встречи должен быть явно указан');
+    return invalid('INVALID_MEETING_TYPE', 'Тип встречи должен быть указан');
   }
 
   return { ok: true, value: meetingTypeId };
