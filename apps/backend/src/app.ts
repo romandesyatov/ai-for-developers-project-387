@@ -1,3 +1,7 @@
+// TODO: проверка аудита — маркер TODO
+// FIXME: проверка аудита — маркер FIXME
+// HACK: проверка аудита — маркер HACK
+
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { DatabaseSync } from 'node:sqlite';
