@@ -154,7 +154,7 @@ describe('available days API', () => {
     expect(response.json()).toEqual({
       error: {
         code: 'INVALID_MEETING_TYPE',
-        message: 'Тип встречи должен быть указан',
+        message: 'Тип встречи должен быть явно указан',
       },
     });
   });
