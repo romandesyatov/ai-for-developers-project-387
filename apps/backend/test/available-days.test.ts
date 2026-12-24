@@ -80,6 +80,19 @@ describe('available days API', () => {
     expect(await listAvailableDays(context.app, meetingType.id)).toEqual([]);
   });
 
+  it('excludes a slot starting at the exact current millisecond and keeps it one millisecond earlier', async () => {
+    const meetingType = await createMeetingType(context.app, 'Консультация', 30);
+    await createSlot(context.app, meetingType.id, '2027-01-05T10:00');
+
+    vi.setSystemTime(new Date('2027-01-05T14:59:59.999Z'));
+
+    expect(await listAvailableDays(context.app, meetingType.id)).toEqual([{ date: '2027-01-05' }]);
+
+    vi.setSystemTime(new Date('2027-01-05T15:00:00.000Z'));
+
+    expect(await listAvailableDays(context.app, meetingType.id)).toEqual([]);
+  });
+
   it('ignores slots of other meeting types', async () => {
     const chosen = await createMeetingType(context.app, 'Консультация', 30);
     const other = await createMeetingType(context.app, 'Другой звонок', 30);
