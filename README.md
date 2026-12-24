@@ -248,7 +248,7 @@ npm run check         # все проверки одной командой
 
 `npm run check` — единая команда: она выполняется локально и в GitHub Actions (`.github/workflows/check.yml`) на каждый push. Workflow `hexlet-check.yml` используется Хекслетом и не изменяется.
 
-Браузерный E2E-тест (`apps/frontend/e2e/booking.spec.ts`) поднимает собранные Next.js и Fastify с отдельной временной SQLite-базой (`DATABASE_PATH`), проходит путь гостя от выбора типа и времени до подтверждения и проверяет, что запись и занятый слот появились на `/admin`. Перед первым локальным запуском установите браузер: `npm exec --workspace=apps/frontend playwright -- install chromium` (в CI это делает `check.yml`). Тест использует порты `3100` (фронтенд) и `3101` (API), их можно переопределить через `E2E_FRONTEND_PORT` и `E2E_API_PORT`.
+Браузерный E2E-тест (`apps/frontend/e2e/booking.spec.ts`) поднимает собранные Next.js и Fastify с отдельной временной SQLite-базой (`DATABASE_PATH`), проходит путь гостя от выбора типа и времени до подтверждения и проверяет, что запись и занятый слот появились на `/admin`. Перед первым локальным запуском установите браузер: `npm exec --workspace=apps/frontend playwright -- install chromium` (в CI это делает `check.yml`). Тест использует порты `3100` (фронтенд) и `3101` (API), их можно переопределить через `E2E_FRONTEND_PORT` и `E2E_API_PORT`. Может понадобиться большой таймаут.
 
 ## Релизы
 
