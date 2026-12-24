@@ -170,6 +170,22 @@ describe('booking API contract', () => {
     });
   });
 
+  it('matches OpenAPI for available days of a meeting type', async () => {
+    const meetingType = await createMeetingType(context.app, 'Консультация', 30);
+    await createSlot(context.app, meetingType.id, '2027-01-06T10:00');
+    await createSlot(context.app, meetingType.id, '2027-01-07T10:00');
+
+    const response = await context.app.inject({
+      method: 'GET',
+      url: `/api/slots/available-days?meetingTypeId=${meetingType.id}`,
+    });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expectResponseMatchesContract('GET', '/api/slots/available-days', response.statusCode, body);
+    expect(body).toEqual([{ date: '2027-01-06' }, { date: '2027-01-07' }]);
+  });
+
   it('matches OpenAPI when the slot is already booked', async () => {
     const meetingType = await createMeetingType(context.app, 'Консультация', 30);
     const slot = await createSlot(context.app, meetingType.id, '2027-01-05T10:00');

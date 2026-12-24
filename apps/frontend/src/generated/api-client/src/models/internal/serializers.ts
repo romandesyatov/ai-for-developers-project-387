@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  AvailableDay,
   Booking,
   BookingOverview,
   CreateBookingInput,
@@ -230,6 +231,52 @@ export function decodeBase64(value: string): Uint8Array | undefined {
   }
     return {
     id: input_.id,meetingTypeId: input_.meetingTypeId,meetingTypeName: input_.meetingTypeName,durationMinutes: input_.durationMinutes,startUtc: input_.startUtc,booked: input_.booked,guestName: input_.guestName
+  }!;
+}export function jsonArrayAvailableDayToTransportTransform(
+  items_?: Array<AvailableDay> | null,
+): any {
+  if(!items_) {
+    return items_ as any;
+  }
+  const _transformedArray = [];
+
+  for (const item of items_ ?? []) {
+    const transformedItem = jsonAvailableDayToTransportTransform(item as any);
+    _transformedArray.push(transformedItem);
+  }
+
+  return _transformedArray as any;
+}export function jsonArrayAvailableDayToApplicationTransform(
+  items_?: any,
+): Array<AvailableDay> {
+  if(!items_) {
+    return items_ as any;
+  }
+  const _transformedArray = [];
+
+  for (const item of items_ ?? []) {
+    const transformedItem = jsonAvailableDayToApplicationTransform(item as any);
+    _transformedArray.push(transformedItem);
+  }
+
+  return _transformedArray as any;
+}export function jsonAvailableDayToTransportTransform(
+  input_?: AvailableDay | null,
+): any {
+  if(!input_) {
+    return input_ as any;
+  }
+    return {
+    date: input_.date
+  }!;
+}export function jsonAvailableDayToApplicationTransform(
+  input_?: any,
+): AvailableDay {
+  if(!input_) {
+    return input_ as any;
+  }
+    return {
+    date: input_.date
   }!;
 }export function jsonCreateSlotInputToTransportTransform(
   input_?: CreateSlotInput | null,

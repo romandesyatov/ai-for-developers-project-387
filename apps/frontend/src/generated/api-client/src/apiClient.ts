@@ -16,6 +16,8 @@ import {
   DeleteSlotOptions,
   getHealth,
   GetHealthOptions,
+  listAvailableDays,
+  ListAvailableDaysOptions,
   listBookings,
   ListBookingsOptions,
   listMeetingTypes,
@@ -80,6 +82,19 @@ export class ApiClient {
    */
   async listSlots(date: string, options?: ListSlotsOptions) {
     return listSlots(this.#context, date, options);
+  };
+  /**
+   * List owner-local days in the horizon with at least one free slot of a
+   * meeting type.
+   *
+   * @param {number} meetingTypeId
+   * @param {ListAvailableDaysOptions} [options]
+   */
+  async listAvailableDays(
+    meetingTypeId: number,
+    options?: ListAvailableDaysOptions,
+  ) {
+    return listAvailableDays(this.#context, meetingTypeId, options);
   };
   /**
    * Create a slot inside the owner working hours and booking horizon.

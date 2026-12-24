@@ -34,6 +34,10 @@ export interface SlotListItem {
   guestName: string | null;
 }
 
+export interface AvailableDay {
+  date: string;
+}
+
 export interface TestContext {
   app: FastifyInstance;
   db: DatabaseSync;
@@ -118,4 +122,16 @@ export const listDay = async (app: FastifyInstance, date: string): Promise<SlotL
   const response = await app.inject({ method: 'GET', url: `/api/slots?date=${date}` });
   expect(response.statusCode).toBe(200);
   return response.json() as SlotListItem[];
+};
+
+export const listAvailableDays = async (
+  app: FastifyInstance,
+  meetingTypeId: number,
+): Promise<AvailableDay[]> => {
+  const response = await app.inject({
+    method: 'GET',
+    url: `/api/slots/available-days?meetingTypeId=${meetingTypeId}`,
+  });
+  expect(response.statusCode).toBe(200);
+  return response.json() as AvailableDay[];
 };

@@ -74,6 +74,13 @@ model SlotListItem {
   guestName: string | null;
 }
 
+/** Owner-local calendar day with at least one free slot of a meeting type. */
+model AvailableDay {
+  /** Owner-local calendar day in `YYYY-MM-DD` format. */
+  @pattern("^\\d{4}-\\d{2}-\\d{2}$")
+  date: string;
+}
+
 model CreatedSlot {
   id: int32;
   meetingTypeId: int32;
@@ -140,6 +147,11 @@ namespace Api {
     @query meetingTypeId?: int32,
     @query available?: boolean,
   ): SlotListItem[] | BadRequest;
+
+  /** List owner-local days in the horizon with at least one free slot of a meeting type. */
+  @get
+  @route("/slots/available-days")
+  op listAvailableDays(@query @minValue(1) meetingTypeId: int32): AvailableDay[] | BadRequest;
 
   /** Create a slot inside the owner working hours and booking horizon. */
   @post

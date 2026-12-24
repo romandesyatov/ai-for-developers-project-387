@@ -1,13 +1,34 @@
 import { expect, test } from '@playwright/test';
 import { DateTime } from 'luxon';
-import { E2E_OWNER_TIMEZONE } from './config';
+import { E2E_BASE_URL, E2E_OWNER_TIMEZONE } from './config';
 
+const FRONTEND_ORIGIN = new URL(E2E_BASE_URL).origin;
 const MEETING_TYPE_NAME = 'Консультация';
 const MEETING_TYPE_DESCRIPTION = 'Разберём задачу и наметим план';
 const MEETING_TYPE_DURATION = 30;
+const SECOND_MEETING_TYPE_NAME = 'Собеседование';
+const SECOND_MEETING_TYPE_DESCRIPTION = 'Короткое знакомство';
+const SECOND_MEETING_TYPE_DURATION = 45;
 const GUEST_NAME = 'Иван';
 
 test('guest books a slot and the owner sees the booking', async ({ page }) => {
+  const apiRequests: string[] = [];
+  page.on('request', (request) => {
+    try {
+      const url = new URL(request.url());
+
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return;
+      }
+
+      if (url.origin !== FRONTEND_ORIGIN || url.pathname.startsWith('/api/')) {
+        apiRequests.push(request.url());
+      }
+    } catch {
+      // Некорректные URL не относятся к запросам браузера к API.
+    }
+  });
+
   const ownerZone = E2E_OWNER_TIMEZONE;
   const ownerDay = DateTime.now().setZone(ownerZone).plus({ days: 1 }).toISODate();
 
@@ -33,6 +54,20 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
   const dayLabel = DateTime.fromISO(ownerDay, { zone: 'utc' })
     .setLocale('ru')
     .toFormat('d MMMM, ccc');
+  const unavailableDay = DateTime.fromISO(ownerDay, { zone: ownerZone })
+    .plus({ days: 2 })
+    .toISODate();
+
+  if (unavailableDay === null) {
+    throw new Error('Не удалось вычислить недоступный день');
+  }
+
+  const unavailableDayLabel = DateTime.fromISO(unavailableDay, { zone: 'utc' })
+    .setLocale('ru')
+    .toFormat('d MMMM, ccc');
+  const secondSlotOwnerDateTime = DateTime.fromISO(`${unavailableDay}T10:00`, {
+    zone: ownerZone,
+  }).toFormat('dd.MM.yyyy, HH:mm');
 
   await test.step('владелец создаёт тип встречи и слот', async () => {
     await page.goto('/admin');
@@ -75,6 +110,30 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
       `Слот создан: ${ownerDateTime} — ${MEETING_TYPE_NAME}.`,
     );
 
+    await page.getByLabel('Название').fill(SECOND_MEETING_TYPE_NAME);
+    await page.getByLabel('Описание').fill(SECOND_MEETING_TYPE_DESCRIPTION);
+    await page.getByLabel('Длительность, минут').fill(String(SECOND_MEETING_TYPE_DURATION));
+    await page.getByRole('button', { name: 'Создать тип встречи' }).click();
+
+    await expect(
+      page
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('button', { name: 'Удалить', exact: true }) })
+        .filter({
+          hasText: `${SECOND_MEETING_TYPE_NAME} — ${SECOND_MEETING_TYPE_DURATION} мин`,
+        }),
+    ).toBeVisible();
+
+    await page.getByLabel('Тип встречи').selectOption({
+      label: `${SECOND_MEETING_TYPE_NAME} — ${SECOND_MEETING_TYPE_DURATION} мин`,
+    });
+    await page.getByLabel('Дата', { exact: true }).fill(unavailableDay);
+    await page.getByLabel('Время', { exact: true }).fill('10:00');
+    await page.getByRole('button', { name: 'Создать слот' }).click();
+    await expect(page.getByRole('status')).toHaveText(
+      `Слот создан: ${secondSlotOwnerDateTime} — ${SECOND_MEETING_TYPE_NAME}.`,
+    );
+
     await page.goto(`/admin?day=${ownerDay}`);
     const daySlots = page.getByRole('list', { name: 'Слоты дня' });
     const slotItem = daySlots.getByRole('listitem').filter({ hasText: ownerTime });
@@ -83,6 +142,12 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
     await expect(slotItem).toHaveAttribute('data-booked', 'false');
     await expect(slotItem).toContainText(`${MEETING_TYPE_NAME} — ${MEETING_TYPE_DURATION} мин`);
     await expect(slotItem).toContainText('Свободный');
+
+    await page.goto(`/admin?day=${unavailableDay}`);
+    const secondDaySlots = page.getByRole('list', { name: 'Слоты дня' });
+    await expect(secondDaySlots.getByRole('listitem').filter({ hasText: '10:00' })).toContainText(
+      `${SECOND_MEETING_TYPE_NAME} — ${SECOND_MEETING_TYPE_DURATION} мин`,
+    );
   });
 
   await test.step('гость выбирает тип, день и время и подтверждает запись', async () => {
@@ -96,6 +161,37 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
     await expect(page.getByText(MEETING_TYPE_DESCRIPTION)).toBeVisible();
 
     const calendar = page.getByRole('group', { name: 'Календарь на 14 дней' });
+    await expect(calendar.getByRole('button')).toHaveCount(14);
+    await expect(page.getByText('Серым отмечены дни без свободных слотов.')).toBeVisible();
+    await expect(
+      calendar.getByRole('button', { name: `${unavailableDayLabel} — Нет свободных слотов` }),
+    ).toBeDisabled();
+    await expect(calendar.getByRole('button', { name: dayLabel })).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Выбрать другой тип встречи' }).click();
+    await page
+      .getByRole('button', {
+        name: `${SECOND_MEETING_TYPE_NAME} — ${SECOND_MEETING_TYPE_DURATION} мин`,
+      })
+      .click();
+    await expect(page).toHaveURL(/\/book\?type=\d+$/);
+    await expect(
+      page.getByRole('heading', { level: 2, name: SECOND_MEETING_TYPE_NAME }),
+    ).toBeVisible();
+
+    const secondCalendar = page.getByRole('group', { name: 'Календарь на 14 дней' });
+    await expect(secondCalendar.getByRole('button')).toHaveCount(14);
+    await expect(
+      secondCalendar.getByRole('button', { name: `${dayLabel} — Нет свободных слотов` }),
+    ).toBeDisabled();
+    await expect(secondCalendar.getByRole('button', { name: unavailableDayLabel })).toBeEnabled();
+
+    await page.getByRole('button', { name: 'Выбрать другой тип встречи' }).click();
+    await page
+      .getByRole('button', { name: `${MEETING_TYPE_NAME} — ${MEETING_TYPE_DURATION} мин` })
+      .click();
+    await expect(page).toHaveURL(/\/book\?type=\d+$/);
+
     await calendar.getByRole('button', { name: dayLabel }).click();
     await expect(page).toHaveURL(new RegExp(`/book\\?type=\\d+&day=${ownerDay}$`));
 
@@ -125,8 +221,19 @@ test('guest books a slot and the owner sees the booking', async ({ page }) => {
   await test.step('слот исчезает из доступных у гостя', async () => {
     const bookingPageUrl = page.url();
     await page.goto(bookingPageUrl);
-    await expect(page.getByText('Сейчас нет доступных типов встреч.')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: `${MEETING_TYPE_NAME} — ${MEETING_TYPE_DURATION} мин` }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('button', {
+        name: `${SECOND_MEETING_TYPE_NAME} — ${SECOND_MEETING_TYPE_DURATION} мин`,
+      }),
+    ).toBeVisible();
     await expect(page.locator('button time')).toHaveCount(0);
+  });
+
+  await test.step('браузер не делает прямых запросов к API', () => {
+    expect(apiRequests, 'Браузер не должен обращаться к API напрямую').toEqual([]);
   });
 
   await test.step('владелец видит запись и занятый слот', async () => {

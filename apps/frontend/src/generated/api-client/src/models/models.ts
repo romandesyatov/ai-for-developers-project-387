@@ -75,6 +75,15 @@ export interface SlotListItem {
   booked: boolean;
   guestName: string | null;
 }
+/**
+ * Owner-local calendar day with at least one free slot of a meeting type.
+ */
+export interface AvailableDay {
+  /**
+   * Owner-local calendar day in `YYYY-MM-DD` format.
+   */
+  date: string;
+}
 export interface CreateSlotInput {
   meetingTypeId: number;
   /**

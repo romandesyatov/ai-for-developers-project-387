@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { DateTime } from 'luxon';
+import { createOwnerHorizon, listAvailableOwnerDays } from '../availability.js';
 import type { ScheduleConfig } from '../config.js';
 import { errorBody, invalid, parseBodyObject, parseIdParam, type ParseResult } from '../http.js';
 import {
@@ -135,6 +136,16 @@ const parseInput = (body: unknown): ParseResult<SlotInput> => {
   return { ok: true, value: { meetingTypeId, start, parts } };
 };
 
+const parseMeetingTypeIdQuery = (rawMeetingTypeId: unknown): ParseResult<number> => {
+  const meetingTypeId = parseIdParam(rawMeetingTypeId);
+
+  if (meetingTypeId === null) {
+    return invalid('INVALID_MEETING_TYPE', 'Тип встречи должен быть указан');
+  }
+
+  return { ok: true, value: meetingTypeId };
+};
+
 export const registerSlotsRoutes = (
   app: FastifyInstance,
   db: DatabaseSync,
@@ -157,15 +168,15 @@ export const registerSlotsRoutes = (
     let meetingTypeId: number | undefined;
 
     if (query.meetingTypeId !== undefined) {
-      const parsedMeetingTypeId = parseIdParam(query.meetingTypeId);
+      const parsedMeetingTypeId = parseMeetingTypeIdQuery(query.meetingTypeId);
 
-      if (parsedMeetingTypeId === null) {
+      if (!parsedMeetingTypeId.ok) {
         return reply
           .code(400)
-          .send(errorBody('INVALID_MEETING_TYPE', 'Тип встречи должен быть указан'));
+          .send(errorBody(parsedMeetingTypeId.error.code, parsedMeetingTypeId.error.message));
       }
 
-      meetingTypeId = parsedMeetingTypeId;
+      meetingTypeId = parsedMeetingTypeId.value;
     }
 
     const availableOnly = query.available === 'true' || query.available === '1';
@@ -208,6 +219,22 @@ export const registerSlotsRoutes = (
     }
 
     return slots;
+  });
+
+  app.get('/api/slots/available-days', async (request, reply) => {
+    const query = request.query as { meetingTypeId?: unknown };
+    const parsedMeetingTypeId = parseMeetingTypeIdQuery(query.meetingTypeId);
+
+    if (!parsedMeetingTypeId.ok) {
+      return reply
+        .code(400)
+        .send(errorBody(parsedMeetingTypeId.error.code, parsedMeetingTypeId.error.message));
+    }
+
+    const horizon = createOwnerHorizon(schedule.timezone);
+    const dates = listAvailableOwnerDays(db, horizon, parsedMeetingTypeId.value);
+
+    return dates.map((date) => ({ date }));
   });
 
   app.post('/api/slots', async (request, reply) => {

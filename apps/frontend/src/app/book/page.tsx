@@ -1,5 +1,6 @@
 import { BookFlow } from '@/components/book-flow';
 import {
+  fetchAvailableDays,
   fetchAvailableMeetingTypes,
   fetchSlots,
   type MeetingType,
@@ -47,6 +48,19 @@ export default async function BookPage({ searchParams }: BookPageProps) {
     selectedType !== null && dayParam !== undefined && horizonDays.includes(dayParam)
       ? dayParam
       : null;
+  let availableDays: string[] = [];
+  let availableDaysError: string | null = null;
+
+  if (selectedType !== null) {
+    try {
+      const days = await fetchAvailableDays(selectedType.id);
+      availableDays = days.map((day) => day.date);
+    } catch (error) {
+      availableDaysError =
+        error instanceof Error ? error.message : 'Не удалось загрузить доступные дни';
+    }
+  }
+
   let slots: SlotListItem[] = [];
   let slotsError: string | null = null;
 
@@ -66,6 +80,8 @@ export default async function BookPage({ searchParams }: BookPageProps) {
       key={`${typeParam ?? ''}:${dayParam ?? ''}`}
       meetingTypes={meetingTypes}
       horizonDays={horizonDays}
+      availableDays={availableDays}
+      availableDaysError={availableDaysError}
       selectedType={selectedType}
       selectedDay={selectedDay}
       slots={slots}

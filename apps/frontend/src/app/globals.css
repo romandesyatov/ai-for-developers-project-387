@@ -470,7 +470,7 @@ a {
     box-shadow 0.15s ease;
 }
 
-.day-btn:hover {
+.day-btn:not(:disabled):hover {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent);
@@ -481,6 +481,24 @@ a {
   background: var(--accent);
   box-shadow: var(--shadow-accent);
   color: #fff;
+}
+
+.day-btn--unavailable,
+.day-btn:disabled {
+  border-color: var(--border);
+  background: #f1f3f7;
+  color: #9aa4b5;
+  cursor: not-allowed;
+}
+
+.day-message {
+  margin-bottom: 14px;
+}
+
+.day-hint {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 /* Time slots */

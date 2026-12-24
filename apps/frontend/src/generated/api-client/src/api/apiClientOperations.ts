@@ -3,6 +3,7 @@ import { ApiClientContext } from "./apiClientContext";
 import { createRestError } from "../helpers/error";
 import type { OperationOptions } from "../helpers/interfaces";
 import {
+  jsonArrayAvailableDayToApplicationTransform,
   jsonArrayBookingOverviewToApplicationTransform,
   jsonArrayMeetingTypeToApplicationTransform,
   jsonArraySlotListItemToApplicationTransform,
@@ -16,6 +17,7 @@ import {
   jsonMeetingTypeToApplicationTransform,
 } from "../models/internal/serializers";
 import {
+  type AvailableDay,
   type Booking,
   type BookingOverview,
   CreateBookingInput,
@@ -187,6 +189,41 @@ export async function listSlots(
   }
   if (+response.status === 200 && response.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "application/json") {
     return jsonArraySlotListItemToApplicationTransform(response.body)!;
+  }
+  if (+response.status === 400 && response.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "application/json") {
+    return jsonErrorResponseToApplicationTransform(response.body)!;
+  }
+  throw createRestError(response);
+}
+;
+export interface ListAvailableDaysOptions extends OperationOptions {}
+/**
+ * List owner-local days in the horizon with at least one free slot of a meeting
+ * type.
+ *
+ * @param {ApiClientContext} client
+ * @param {number} meetingTypeId
+ * @param {ListAvailableDaysOptions} [options]
+ */
+export async function listAvailableDays(
+  client: ApiClientContext,
+  meetingTypeId: number,
+  options?: ListAvailableDaysOptions,
+): Promise<Array<AvailableDay> | ErrorResponse> {
+  const path = parse("/api/slots/available-days{?meetingTypeId}").expand({
+    meetingTypeId: meetingTypeId
+  });
+  const httpRequestOptions = {
+    headers: {},
+  };
+  const response = await client.pathUnchecked(path).get(httpRequestOptions);
+
+
+  if (typeof options?.operationOptions?.onResponse === "function") {
+    options?.operationOptions?.onResponse(response);
+  }
+  if (+response.status === 200 && response.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "application/json") {
+    return jsonArrayAvailableDayToApplicationTransform(response.body)!;
   }
   if (+response.status === 400 && response.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() === "application/json") {
     return jsonErrorResponseToApplicationTransform(response.body)!;
