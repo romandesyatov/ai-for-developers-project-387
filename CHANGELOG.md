@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.2.0...v1.3.0) (2026-12-24)
+
+
+### Features
+
+* add available days for selected meeting type ([#31](https://github.com/romandesyatov/ai-for-developers-project-387/issues/31)) ([79c5655](https://github.com/romandesyatov/ai-for-developers-project-387/commit/79c5655af395d78d4618c7d7020e6c55866ffb5a))
+* **api:** add available days endpoint ([#32](https://github.com/romandesyatov/ai-for-developers-project-387/issues/32)) ([cedd07a](https://github.com/romandesyatov/ai-for-developers-project-387/commit/cedd07a40a32c31e9dd0e09600339ed3af23b189))
+* **frontend:** highlight unavailable days in booking calendar ([#33](https://github.com/romandesyatov/ai-for-developers-project-387/issues/33)) ([716be06](https://github.com/romandesyatov/ai-for-developers-project-387/commit/716be063ea35770f515d82e31f70acba621e43d8))
+
+
+### Bug Fixes
+
+* address code review findings ([#31](https://github.com/romandesyatov/ai-for-developers-project-387/issues/31)) ([2ca84d5](https://github.com/romandesyatov/ai-for-developers-project-387/commit/2ca84d5a9da29bcb9f3631134f0767e7e9afd8d0))
+* **api:** clarify missing meeting type message ([#31](https://github.com/romandesyatov/ai-for-developers-project-387/issues/31)) ([80165b3](https://github.com/romandesyatov/ai-for-developers-project-387/commit/80165b3ff3676b7837a404a5bd5232f0d100568c))
+* **api:** restore missing meeting type message ([#31](https://github.com/romandesyatov/ai-for-developers-project-387/issues/31)) ([8b12746](https://github.com/romandesyatov/ai-for-developers-project-387/commit/8b127461740fc271d3dd188fff5260fe5de47bbf))
+
 ## [1.2.0](https://github.com/romandesyatov/ai-for-developers-project-387/compare/v1.1.1...v1.2.0) (2026-12-23)
 
 
